@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Resume.io — 智能简历制作</title>
+<title>MyResume — 在线简历制作</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;0,600;1,400&family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@400;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700&display=swap" rel="stylesheet">
@@ -219,6 +219,7 @@ textarea.f-input{resize:vertical;min-height:68px;line-height:1.55}
 .rc[data-t="bold"] .r-hd-photo{border:3px solid #dc2626;border-radius:4px}
 .rc[data-t="bold"] .r-sk{border-radius:4px;font-weight:600}
 
+.privacy-note{font-size:11.5px;line-height:1.6;color:var(--muted);padding:10px 14px 4px}
 .toast{position:fixed;bottom:32px;left:50%;z-index:200;transform:translateX(-50%) translateY(80px);
   background:var(--nav-bg);color:var(--text);padding:12px 28px;border-radius:10px;
   font-size:14px;font-weight:500;box-shadow:0 8px 32px rgba(0,0,0,0.25);
@@ -337,7 +338,7 @@ textarea.f-input{resize:vertical;min-height:68px;line-height:1.55}
 <body>
 
 <nav class="top-nav">
-  <div class="nav-brand">Resume<span>.io</span></div>
+  <div class="nav-brand">My<span>Resume</span></div>
   <div class="template-switcher" id="tmplBar"></div>
   <div class="nav-actions">
     <a class="nav-github" href="https://github.com/Feng-chengyi/MyResume" target="_blank" rel="noopener noreferrer" aria-label="GitHub 仓库">
@@ -375,24 +376,7 @@ textarea.f-input{resize:vertical;min-height:68px;line-height:1.55}
 <div class="toast" id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
 <script>
-const SUPABASE_URL='https://YOUR_PROJECT_SUPABASE_URL';
-const SUPABASE_KEY='YOUR_SUPABASE_KEY';
-let _supabase=null;
-function initSupabase(){
-  if(typeof supabase!=='undefined'){
-    try{_supabase=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);console.log('Supabase 已连接')}catch(e){console.warn('Supabase 初始化失败:',e)}
-  }else{
-    console.warn('Supabase CDN 未加载，尝试动态加载...');
-    const s=document.createElement('script');
-    s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
-    s.onload=()=>{try{_supabase=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);console.log('Supabase 动态加载成功')}catch(e){console.warn('Supabase 初始化失败:',e)}};
-    s.onerror=()=>console.error('Supabase CDN 加载失败，请检查网络');
-    document.head.appendChild(s);
-  }
-}
-initSupabase();
 const TMPLS=[
   {id:'classic',name:'经典黑白',sw:'#292524'},{id:'executive',name:'商务蓝',sw:'#1e3a5f'},
   {id:'creative',name:'设计师彩',sw:'#d4604e'},{id:'academic',name:'学术风',sw:'#3c3632'},
@@ -463,13 +447,7 @@ function isMobile(){return window.innerWidth<768}
 document.addEventListener('DOMContentLoaded',()=>{loadHash();buildTmplBar();buildEditor();renderPreview();initMobile()});
 function loadHash(){
   const h=location.hash.slice(1);if(!h)return;
-  if(_supabase&&h.length<=12&&/^[a-zA-Z0-9]+$/.test(h)){
-    _supabase.from('resumes').select('data').eq('id',h).single()
-      .then(({data})=>{if(data&&data.data){Object.assign(S,data.data);S.photo=data.data.photo||null;buildTmplBar();buildEditor();renderPreview()}})
-      .catch(()=>{});
-    return;
-  }
-  try{const d=JSON.parse(decodeURIComponent(escape(atob(h))));if(d&&d.personal)Object.assign(S,d);S.photo=d.photo||null}catch(e){}
+  try{const d=JSON.parse(decodeURIComponent(escape(atob(h))));if(d&&d.personal){Object.assign(S,d);S.photo=d.photo||null}}catch(e){}
 }
 
 let _mobileTab='editor';
@@ -509,7 +487,8 @@ function buildEditor(){
         <span class="panel-chevron">${IC.chev}</span>
       </div>
       <div class="panel-body"><div class="panel-body-content">${panelContent(p.id)}</div></div>
-    </div>`).join('');
+    </div>`).join('')
+    +`<div class="privacy-note">数据只保存在本地与分享链接中，不上传服务器。分享链接包含简历内容（不含照片），请勿公开传播。</div>`;
 }
 function panelContent(id){
   if(id==='personal') return personalFields();
@@ -678,17 +657,20 @@ function downloadPDF(){
 }
 
 function shareLink(){
-  if(!_supabase){toast('分享功能未就绪，请稍后重试');return}
-  toast('正在生成链接...');
   const s=JSON.parse(JSON.stringify(S));s.photo=null;
-  const id=Math.random().toString(36).slice(2,10);
-  _supabase.from('resumes').insert({id,data:s}).select()
-    .then(()=>{
-      const url=location.origin+location.pathname+'#'+id;
-      if(navigator.clipboard?.writeText)navigator.clipboard.writeText(url).then(()=>toast('链接已复制'));
-      else{const ta=document.createElement('textarea');ta.value=url;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);toast('链接已复制')}
-    })
-    .catch(e=>{console.error(e);toast('生成链接失败')});
+  let encoded;
+  try{encoded=btoa(unescape(encodeURIComponent(JSON.stringify(s))))}
+  catch(e){console.error(e);toast('生成链接失败');return}
+  const url=location.origin+location.pathname+'#'+encoded;
+  history.replaceState(null,'','#'+encoded);
+  const done=()=>toast('链接已复制（不含照片）');
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(url).then(done).catch(()=>fallbackCopy(url,done));
+  else fallbackCopy(url,done);
+}
+function fallbackCopy(text,done){
+  const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');done()}catch(e){toast('复制失败，请手动复制地址栏链接')}
+  document.body.removeChild(ta);
 }
 </script>
 </body>
