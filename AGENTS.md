@@ -7,11 +7,11 @@ Single-file static resume builder (`index.html`). No build step, no package mana
 ## Architecture
 
 - **Single file**: `index.html` contains all HTML, CSS (`<style>`), and JS (`<script>`)
-- **External deps** (CDN only): Google Fonts, html2pdf.js, Supabase JS (`jsdelivr.net`)
+- **External deps** (CDN only): Google Fonts, html2pdf.js
 - **UI language**: Chinese (zh-CN) — all labels, placeholders, and toasts are in Chinese
 - **State**: runtime object `S` holds all resume data; `DEMO` is the default sample
 - **Templates**: 6 themes (`classic`, `executive`, `creative`, `academic`, `modern`, `bold`) — switch via `data-t` attribute on `.rc` container
-- **Share links**: state is saved to Supabase (PostgreSQL) with a random 8-char short ID; share URL is `#<id>`, opened via `loadHash()`; old base64-encoded links still work for backward compatibility
+- **Share links**: state (without photo) is base64-encoded into the URL hash by `shareLink()`; opened via `loadHash()`. Pure frontend, no backend, no upload
 
 ## Key conventions
 
@@ -24,7 +24,6 @@ Single-file static resume builder (`index.html`). No build step, no package mana
 
 - No dev server needed — just open `index.html` in a browser. File protocol works.
 - `html2pdf.js` is loaded with `defer` and may not be available immediately; the `downloadPDF()` function handles lazy loading.
-- Supabase CDN may fail to load in some environments (file protocol, corporate networks). `initSupabase()` tries the deferred `<script>` first, then falls back to dynamic injection. If both fail, share/download features degrade gracefully.
-- Supabase credentials (`SUPABASE_URL`, `SUPABASE_KEY`) are hardcoded in `index.html` — the anon key is safe to ship client-side, but the `resumes` table RLS must allow public insert/select for sharing to work.
+- Share links contain the full resume data (except photo) in the URL hash — never add a backend or analytics; privacy is a feature.
 - The `creative` template uses CSS Grid (`display:grid; grid-template-columns:185px 1fr`) which collapses to block layout on mobile.
 - Print styles hide editor/nav and reset paper shadow/radius.
