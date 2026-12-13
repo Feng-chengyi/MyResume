@@ -54,6 +54,25 @@ a{color:inherit;text-decoration:none}
 .nav-github:hover{color:var(--text);background:rgba(255,255,255,0.08)}
 .nav-github svg{width:18px;height:18px}
 
+.readonly-banner{display:none}
+body.readonly .readonly-banner{display:flex;position:fixed;top:var(--nav-h);left:0;right:0;z-index:99;
+  align-items:center;justify-content:center;gap:14px;padding:9px 16px;background:#efe9e0;color:#5b5348;
+  font-size:13px;border-bottom:1px solid rgba(0,0,0,0.06);flex-wrap:wrap;text-align:center}
+.readonly-banner a{color:#9a6a42;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+body.readonly .editor-panel,body.readonly .template-switcher,body.readonly .nav-btn-share,
+body.readonly .mobile-bar{display:none!important}
+body.readonly .app-main{padding-top:calc(var(--nav-h) + 40px)}
+body.readonly .preview-panel{flex:1;width:100%}
+body.readonly .preview-box{margin:0 auto}
+.share-invalid{display:none;max-width:520px;margin:80px auto;padding:32px 24px;text-align:center;color:#5b5348}
+.share-invalid h2{font-size:20px;margin-bottom:10px;color:#292524}
+.share-invalid p{font-size:14px;line-height:1.7;margin-bottom:18px}
+.share-invalid a{display:inline-block;padding:10px 20px;border-radius:8px;background:var(--accent);color:#1a1816;font-weight:600}
+body.share-invalid-mode .preview-box{display:none}
+body.share-invalid-mode .share-invalid{display:block}
+@media(max-width:767px){body.readonly .app-main{padding-top:calc(var(--nav-h) + 58px)}
+  body.readonly .preview-panel{padding-bottom:24px}}
+@media print{.readonly-banner{display:none!important}}
 .app-main{display:flex;height:100vh;padding-top:var(--nav-h);overflow:hidden;opacity:0;animation:fadeIn .5s ease .15s forwards}
 @keyframes fadeIn{to{opacity:1}}
 
@@ -353,9 +372,12 @@ textarea.f-input{resize:vertical;min-height:68px;line-height:1.55}
   </div>
 </nav>
 
+<div class="readonly-banner" id="readonlyBanner"><span>只读分享 · 这是他人分享的简历</span><a href="#" id="makeMineLink">用 MyResume 制作我的简历</a></div>
+
 <main class="app-main">
   <aside class="editor-panel" id="editor"></aside>
   <section class="preview-panel" id="previewPanel">
+    <div class="share-invalid"><h2>该分享链接不存在或已过期</h2><p>分享链接有效期为 30 天，也可能已被分享者删除。</p><a href="#" id="makeMineLink2">用 MyResume 制作我的简历</a></div>
     <div class="preview-box"><div class="a4-paper"><div class="rc" id="rc" data-t="classic"></div></div></div>
   </section>
 </main>
@@ -451,14 +473,25 @@ function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');cle
 function $(id){return document.getElementById(id)}
 function isMobile(){return window.innerWidth<768}
 
-document.addEventListener('DOMContentLoaded',async()=>{await loadShared();buildTmplBar();buildEditor();renderPreview();initMobile()});
+let READONLY=false;
+function enterReadonly(invalid){
+  READONLY=true;
+  document.body.classList.add('readonly');
+  if(invalid)document.body.classList.add('share-invalid-mode');
+  const home=location.origin+location.pathname;
+  ['makeMineLink','makeMineLink2'].forEach(id=>{const a=$(id);if(a)a.href=home});
+}
+document.addEventListener('DOMContentLoaded',async()=>{await loadShared();if(!READONLY){buildTmplBar();buildEditor()}renderPreview();initMobile()});
 function loadHash(){
   const h=location.hash.slice(1);if(!h)return;
-  try{const d=JSON.parse(decodeURIComponent(escape(atob(h))));if(d&&d.personal){Object.assign(S,d);S.photo=d.photo||null}}catch(e){}
+  try{const d=JSON.parse(decodeURIComponent(escape(atob(h))));
+    if(d&&d.personal){Object.assign(S,d);S.photo=d.photo||null;enterReadonly(false);return}
+  }catch(e){}
+  enterReadonly(true);
 }
 
 let _mobileTab='editor';
-function initMobile(){if(!isMobile())return;applyMobileTab('editor')}
+function initMobile(){if(READONLY){$('previewPanel').classList.remove('mob-hide');return}if(!isMobile())return;applyMobileTab('editor')}
 function mobileTab(tab){_mobileTab=tab;applyMobileTab(tab)}
 function applyMobileTab(tab){
   const ed=$('editor'),pv=$('previewPanel');
@@ -471,7 +504,7 @@ window.addEventListener('resize',()=>{
   clearTimeout(_resizeTimer);
   _resizeTimer=setTimeout(()=>{
     if(!isMobile()){$('editor').classList.remove('mob-hide');$('previewPanel').classList.remove('mob-hide')}
-    else applyMobileTab(_mobileTab);
+    else if(!READONLY)applyMobileTab(_mobileTab);
   },150);
 });
 
@@ -481,6 +514,7 @@ function buildTmplBar(){
       <span class="tmpl-swatch" style="background:${t.sw}"></span>${t.name}</button>`).join('');
 }
 function switchTmpl(id){
+  if(READONLY)return;
   S.template=id;
   document.querySelectorAll('.tmpl-btn').forEach(b=>b.classList.toggle('active',b.dataset.t===id));
   $('rc').dataset.t=id;
@@ -706,6 +740,7 @@ function compressPhoto(dataUrl){
   });
 }
 async function shareLink(){
+  if(READONLY)return;
   if(!backendReady()){shareHash();return}
   if(!confirm('分享会把简历（含照片）上传到服务器，生成 30 天有效的短链接。任何拿到链接的人都能查看。继续？'))return;
   toast('正在生成分享链接…');
@@ -725,6 +760,7 @@ async function shareLink(){
   }catch(e){console.error(e);toast('生成短链接失败，已改用本地链接');shareHash()}
 }
 function shareHash(){
+  if(READONLY)return;
   const s=JSON.parse(JSON.stringify(S));s.photo=null;
   let encoded;
   try{encoded=btoa(unescape(encodeURIComponent(JSON.stringify(s))))}
@@ -738,16 +774,17 @@ function shareHash(){
 async function loadShared(){
   const id=new URLSearchParams(location.search).get('s');
   if(id){
-    if(!backendReady()){toast('分享服务未配置，无法打开该链接');return}
+    if(!backendReady()){enterReadonly(true);return}
     try{
       const d=await rpc('get_share',{p_id:id});
-      if(d&&d.personal){Object.assign(S,d);S.photo=d.photo||null;setTimeout(()=>toast('已载入分享的简历'),300);return}
-      setTimeout(()=>toast('该分享链接不存在或已过期'),300);return;
-    }catch(e){console.error(e);setTimeout(()=>toast('打开分享链接失败，请稍后重试'),300);return}
+      if(d&&d.personal){Object.assign(S,d);S.photo=d.photo||null;enterReadonly(false);return}
+      enterReadonly(true);return;
+    }catch(e){console.error(e);enterReadonly(true);return}
   }
   loadHash();
 }
 async function deleteMyShares(){
+  if(READONLY)return;
   const mine=myShares();if(!mine.length)return;
   if(!confirm('删除你创建的 '+mine.length+' 个分享链接？删除后链接立即失效。'))return;
   let ok=0;const remain=[];
