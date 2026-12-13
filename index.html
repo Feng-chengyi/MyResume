@@ -377,6 +377,13 @@ textarea.f-input{resize:vertical;min-height:68px;line-height:1.55}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
 <script>
+/* ===== Supabase 短链接分享配置 =====
+   SUPABASE_PUBLISHABLE_KEY 只能填 sb_publishable_ 开头的 publishable key。
+   严禁填服务端密钥（secret / service role） —— 那是服务端密钥，写进前端等于公开数据库。
+   未填写（保持占位符）时，分享自动降级为纯前端 Hash 链接（不含照片）。 */
+const SUPABASE_URL='https://rsqtrpaoszdudseromdn.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY='__SUPABASE_PUBLISHABLE_KEY__';
+const backendReady=()=>SUPABASE_URL.startsWith('https://')&&SUPABASE_PUBLISHABLE_KEY.startsWith('sb_publishable_');
 const TMPLS=[
   {id:'classic',name:'经典黑白',sw:'#292524'},{id:'executive',name:'商务蓝',sw:'#1e3a5f'},
   {id:'creative',name:'设计师彩',sw:'#d4604e'},{id:'academic',name:'学术风',sw:'#3c3632'},
@@ -444,7 +451,7 @@ function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');cle
 function $(id){return document.getElementById(id)}
 function isMobile(){return window.innerWidth<768}
 
-document.addEventListener('DOMContentLoaded',()=>{loadHash();buildTmplBar();buildEditor();renderPreview();initMobile()});
+document.addEventListener('DOMContentLoaded',async()=>{await loadShared();buildTmplBar();buildEditor();renderPreview();initMobile()});
 function loadHash(){
   const h=location.hash.slice(1);if(!h)return;
   try{const d=JSON.parse(decodeURIComponent(escape(atob(h))));if(d&&d.personal){Object.assign(S,d);S.photo=d.photo||null}}catch(e){}
@@ -488,7 +495,7 @@ function buildEditor(){
       </div>
       <div class="panel-body"><div class="panel-body-content">${panelContent(p.id)}</div></div>
     </div>`).join('')
-    +`<div class="privacy-note">数据只保存在本地与分享链接中，不上传服务器。分享链接包含简历内容（不含照片），请勿公开传播。</div>`;
+    +`<div class="privacy-note" id="privacyNote"></div><div id="shareManage"></div>`;updatePrivacyNote();
 }
 function panelContent(id){
   if(id==='personal') return personalFields();
@@ -656,16 +663,100 @@ function downloadPDF(){
   });
 }
 
-function shareLink(){
+function updatePrivacyNote(){
+  const el=$('privacyNote');if(!el)return;
+  el.textContent=backendReady()
+    ?'编辑与 PDF 导出在本地完成。点击「分享链接」会把简历（含照片）上传到服务器生成短链接，30 天后自动过期；任何拿到链接的人都能查看，请勿公开传播。'
+    :'数据只保存在本地与分享链接中，不上传服务器。分享链接包含简历内容（不含照片），请勿公开传播。';
+  renderShareManage();
+}
+function myShares(){try{return JSON.parse(localStorage.getItem('myresume_shares')||'[]')}catch(e){return[]}}
+function saveMyShares(a){try{localStorage.setItem('myresume_shares',JSON.stringify(a))}catch(e){}}
+function renderShareManage(){
+  const el=$('shareManage');if(!el)return;
+  const n=myShares().length;
+  el.innerHTML=(backendReady()&&n)?`<div class="privacy-note">你已创建 ${n} 个分享链接。<button style="color:var(--accent);text-decoration:underline" onclick="deleteMyShares()">删除我的分享</button></div>`:'';
+}
+async function rpc(fn,body){
+  const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/'+fn,{method:'POST',
+    headers:{'Content-Type':'application/json','apikey':SUPABASE_PUBLISHABLE_KEY},
+    body:JSON.stringify(body)});
+  if(!r.ok)throw new Error(fn+' '+r.status);
+  return r.json();
+}
+function compressPhoto(dataUrl){
+  return new Promise(resolve=>{
+    if(!dataUrl)return resolve(null);
+    const img=new Image();
+    img.onload=()=>{
+      let w=300,q=0.8;
+      const attempt=()=>{
+        const scale=Math.min(1,w/img.width);
+        const c=document.createElement('canvas');
+        c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+        const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+        ctx.drawImage(img,0,0,c.width,c.height);
+        const out=c.toDataURL('image/jpeg',q);
+        if(out.length<80000||w<=120)return resolve(out);
+        w=Math.round(w*0.75);q=Math.max(0.5,q-0.1);attempt();
+      };attempt();
+    };
+    img.onerror=()=>resolve(null);
+    img.src=dataUrl;
+  });
+}
+async function shareLink(){
+  if(!backendReady()){shareHash();return}
+  if(!confirm('分享会把简历（含照片）上传到服务器，生成 30 天有效的短链接。任何拿到链接的人都能查看。继续？'))return;
+  toast('正在生成分享链接…');
+  try{
+    const s=JSON.parse(JSON.stringify(S));
+    s.photo=await compressPhoto(S.photo);
+    const rows=await rpc('create_share',{p_data:s});
+    const row=Array.isArray(rows)?rows[0]:rows;
+    if(!row||!row.id)throw new Error('no id');
+    const mine=myShares();mine.push({id:row.id,token:row.delete_token,created:Date.now()});saveMyShares(mine);
+    const url=location.origin+location.pathname+'?s='+row.id;
+    history.replaceState(null,'','?s='+row.id);
+    renderShareManage();
+    const done=()=>toast('短链接已复制（30 天有效，含照片）');
+    if(navigator.clipboard?.writeText)navigator.clipboard.writeText(url).then(done).catch(()=>fallbackCopy(url,done));
+    else fallbackCopy(url,done);
+  }catch(e){console.error(e);toast('生成短链接失败，已改用本地链接');shareHash()}
+}
+function shareHash(){
   const s=JSON.parse(JSON.stringify(S));s.photo=null;
   let encoded;
   try{encoded=btoa(unescape(encodeURIComponent(JSON.stringify(s))))}
   catch(e){console.error(e);toast('生成链接失败');return}
   const url=location.origin+location.pathname+'#'+encoded;
   history.replaceState(null,'','#'+encoded);
-  const done=()=>toast('链接已复制（不含照片）');
+  const done=()=>toast('链接已复制（本地链接，不含照片）');
   if(navigator.clipboard?.writeText)navigator.clipboard.writeText(url).then(done).catch(()=>fallbackCopy(url,done));
   else fallbackCopy(url,done);
+}
+async function loadShared(){
+  const id=new URLSearchParams(location.search).get('s');
+  if(id){
+    if(!backendReady()){toast('分享服务未配置，无法打开该链接');return}
+    try{
+      const d=await rpc('get_share',{p_id:id});
+      if(d&&d.personal){Object.assign(S,d);S.photo=d.photo||null;setTimeout(()=>toast('已载入分享的简历'),300);return}
+      setTimeout(()=>toast('该分享链接不存在或已过期'),300);return;
+    }catch(e){console.error(e);setTimeout(()=>toast('打开分享链接失败，请稍后重试'),300);return}
+  }
+  loadHash();
+}
+async function deleteMyShares(){
+  const mine=myShares();if(!mine.length)return;
+  if(!confirm('删除你创建的 '+mine.length+' 个分享链接？删除后链接立即失效。'))return;
+  let ok=0;const remain=[];
+  for(const m of mine){
+    try{const r=await rpc('delete_share',{p_id:m.id,p_token:m.token});if(r===true)ok++;else remain.push(m)}
+    catch(e){remain.push(m)}
+  }
+  saveMyShares(remain);renderShareManage();
+  toast(ok?('已删除 '+ok+' 个分享链接'):'删除失败，请稍后重试');
 }
 function fallbackCopy(text,done){
   const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();
