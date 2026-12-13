@@ -1,39 +1,22 @@
-# 后端部署指南（Netlify + Supabase）
+# 部署指南（纯前端）
 
-## 前置条件
+MyResume 是单文件静态站点，没有后端、没有数据库、没有密钥需要配置。
 
-1. 注册 [Supabase](https://supabase.com) 账号，创建免费项目
-2. 注册 [Netlify](https://netlify.com) 账号
+## 本地运行
 
-## 1. 配置 Supabase 数据库
+直接用浏览器打开 `index.html` 即可，或起一个静态服务：
 
-1. 进入 Supabase 项目 → SQL Editor
-2. 复制 `setup.sql` 内容并执行
+```bash
+python3 -m http.server 8000
+# 打开 http://localhost:8000
+```
 
-## 2. 获取 Supabase 凭证
+## 部署到 Netlify
 
-进入 Supabase 项目 → Settings → API：
-- `Project URL` → 填入 `index.html` 中的 `SUPABASE_URL`
-- `anon public` key → 填入 `index.html` 中的 `SUPABASE_KEY`
+方式一（连接仓库，推荐）：Netlify → New site from Git → 选择本仓库，构建命令留空、发布目录为根目录，之后每次 push 自动部署。
 
-## 3. 本地测试
+方式二（手动）：Netlify → Sites → 把 `index.html` 拖进部署区。注意手动部署的站点不会随仓库更新，改版后需要重新拖拽。
 
-编辑 `index.html`，替换 `SUPABASE_URL` 和 `SUPABASE_KEY` 为真实值，然后直接在浏览器中打开测试。
+## 分享链接
 
-## 4. 部署到 Netlify
-
-1. 将项目推送到 GitHub
-2. 登录 Netlify → New site from Git → 选择仓库
-3. 构建设置无需修改（静态站点）
-4. 部署后在 Netlify 站点设置中无需额外配置（密钥已硬编码在前端）
-5. 访问 Netlify 分配的 URL 即可使用
-
-## 分享链接格式
-
-分享的链接格式为 `https://你的域名/#xxxxxxxx`（8 位短 ID），用户打开链接即自动从 Supabase 加载对应的简历数据。
-
-## 注意事项
-
-- 免费版 Supabase 有 500MB 存储和 50,000 行限制，简历场景完全够用
-- 照片（base64）不随分享链接存储，接收方需自行上传
-- 旧的 `#` + base64 格式链接仍兼容
+点击「分享链接」会把简历数据（不含照片）编码进 URL 的 hash 部分并复制链接。接收方打开链接即可在本地载入，数据不经过任何服务器。链接本身包含简历内容，请勿公开传播。
