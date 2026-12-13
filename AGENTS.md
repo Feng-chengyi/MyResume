@@ -11,7 +11,7 @@ Single-file static resume builder (`index.html`). No build step, no package mana
 - **UI language**: Chinese (zh-CN) — all labels, placeholders, and toasts are in Chinese
 - **State**: runtime object `S` holds all resume data; `DEMO` is the default sample
 - **Templates**: 6 themes (`classic`, `executive`, `creative`, `academic`, `modern`, `bold`) — switch via `data-t` attribute on `.rc` container
-- **Share links**: state (without photo) is base64-encoded into the URL hash by `shareLink()`; opened via `loadHash()`. Pure frontend, no backend, no upload
+- **Share links**: short-link mode via Supabase RPCs (`create_share`/`get_share`/`delete_share`, see setup.sql) with compressed photo, 30-day expiry, delete token in localStorage; falls back to base64 URL-hash links (no photo) when `SUPABASE_PUBLISHABLE_KEY` placeholder is unfilled. Old hash links still load via `loadHash()`
 
 ## Key conventions
 
@@ -24,6 +24,6 @@ Single-file static resume builder (`index.html`). No build step, no package mana
 
 - No dev server needed — just open `index.html` in a browser. File protocol works.
 - `html2pdf.js` is loaded with `defer` and may not be available immediately; the `downloadPDF()` function handles lazy loading.
-- Share links contain the full resume data (except photo) in the URL hash — never add a backend or analytics; privacy is a feature.
+- Privacy is a feature: editing/export stay local, no analytics. Sharing uploads only on explicit click with a confirm dialog. Frontend must only ever contain the Supabase publishable key — never a secret/service-role key. Table RLS has zero policies; all access via the three RPCs. Do not add list endpoints or direct table grants.
 - The `creative` template uses CSS Grid (`display:grid; grid-template-columns:185px 1fr`) which collapses to block layout on mobile.
 - Print styles hide editor/nav and reset paper shadow/radius.
